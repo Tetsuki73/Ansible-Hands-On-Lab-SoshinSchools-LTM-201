@@ -1,0 +1,32 @@
+---
+# tasks file for config_enforcement
+# roles/config_enforcement/tasks/main.yml
+
+- name: Enforce the golden SSH config (auto-revert drift)
+  ansible.builtin.copy:
+    src: sshd_config
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: '0600'
+    backup: yes
+  notify: Restart SSH
+
+- name: Enforce correct permissions on /etc/passwd
+  ansible.builtin.file:
+    path: /etc/passwd
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Ensure the SSH service is always running and enabled
+  ansible.builtin.service:
+    name: ssh
+    state: started
+    enabled: yes
+
+- name: Ensure fail2ban is always present
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+    update_cache: yes

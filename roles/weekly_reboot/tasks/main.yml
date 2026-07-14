@@ -1,0 +1,65 @@
+---
+# roles/security_hardening/tasks/main.yml
+
+# ==========================================================================
+# RESILIENT CACHE UPDATE
+# Runs apt update separately, tolerates repo errors, and reuses a fresh
+# cache (< 1 hour old) instead of forcing a network refresh every time.
+# ==========================================================================
+- name: Update apt cache (resilient - won't fail on a single bad repo)
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600      # Skip refresh if cache updated within last hour
+  register: apt_cache_result
+  ignore_errors: yes            # Don't abort the play if one repo (e.g. Chrome) fails
+
+- name: Show apt cache update status
+  ansible.builtin.debug:
+    msg: >-
+      apt cache update result:
+      {{ 'OK / skipped (cache fresh)' if not apt_cache_result.failed | default(false)
+         else 'had a warning but continuing anyway' }}
+
+- name: Ensure firewall (ufw) is installed
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    cache_valid_time: 3600      # Reuse fresh cache; no forced re-update
+
+- name: Allow SSH through the firewall
+  community.general.ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+
+- name: Enable the firewall with a default deny policy
+  community.general.ufw:
+    state: enabled
+    policy: deny
+
+- name: Disable root login over SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin no'
+    state: present
+  notify: Restart SSH
+
+- name: Enforce key-based auth (disable password login)
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PasswordAuthentication'
+    line: 'PasswordAuthentication no'
+    state: present
+  notify: Restart SSH
+
+- name: Set password maximum age to 90 days
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^PASS_MAX_DAYS'
+    line: 'PASS_MAX_DAYS   90'
+
+- name: Remove insecure/unused services (telnet)
+  ansible.builtin.apt:
+    name: telnet
+    state: absent

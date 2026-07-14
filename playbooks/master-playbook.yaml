@@ -1,0 +1,21 @@
+---
+# playbooks/site.yml — master playbook for the whole project
+
+- name: Enforce security guidelines
+  hosts: local
+  become: true
+  roles:
+    - security_hardening
+
+- name: Enforce desired configuration & revert drift
+  hosts: local
+  become: true
+  roles:
+    - config_enforcement
+
+- name: Weekly system reboot (run last)
+  hosts: local
+  become: true
+  serial: 1
+  roles:
+    - weekly_reboot

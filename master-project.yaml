@@ -1,0 +1,75 @@
+---
+##############################################################################
+# PLAY 1: CREATE all project directories
+##############################################################################
+- name: "Play 1 - Create the project directory structure"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Base path where the project root will be created.
+    # {{ playbook_dir }} = the folder where THIS playbook lives.
+    project_root: "{{ playbook_dir }}/ansible-automation"
+
+    # The full list of directories to create
+    project_dirs:
+      - "{{ project_root }}"
+      - "{{ project_root }}/inventories"
+      - "{{ project_root }}/inventories/production"
+      - "{{ project_root }}/inventories/production/group_vars"
+      - "{{ project_root }}/playbooks"
+      - "{{ project_root }}/roles"
+      - "{{ project_root }}/roles/weekly_reboot"
+      - "{{ project_root }}/roles/security_hardening"
+      - "{{ project_root }}/roles/config_enforcement"
+
+  tasks:
+    - name: "Create each project directory"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory      # 'directory' = create the folder (and parents if needed)
+        mode: '0755'          # rwx for owner, r-x for group/others
+      loop: "{{ project_dirs }}"
+
+
+##############################################################################
+# PLAY 2: VERIFY every directory was actually created
+##############################################################################
+- name: "Play 2 - Verify the directory structure exists"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    project_root: "{{ playbook_dir }}/ansible-automation"
+    project_dirs:
+      - "{{ project_root }}"
+      - "{{ project_root }}/inventories"
+      - "{{ project_root }}/inventories/production"
+      - "{{ project_root }}/inventories/production/group_vars"
+      - "{{ project_root }}/playbooks"
+      - "{{ project_root }}/roles"
+      - "{{ project_root }}/roles/weekly_reboot"
+      - "{{ project_root }}/roles/security_hardening"
+      - "{{ project_root }}/roles/config_enforcement"
+
+  tasks:
+    - name: "Gather status of each expected directory"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ project_dirs }}"
+      register: dir_check      # store all results in this variable
+
+    - name: "FAIL if any expected directory is missing or is not a directory"
+      ansible.builtin.fail:
+        msg: "❌ MISSING or NOT a directory: {{ item.item }}"
+      # Trigger failure when the path does NOT exist OR exists but isn't a dir
+      when: (not item.stat.exists) or (not item.stat.isdir)
+      loop: "{{ dir_check.results }}"
+      loop_control:
+        label: "{{ item.item }}"   # cleaner output — shows the path being checked
+
+    - name: "✅ SUCCESS - all directories verified"
+      ansible.builtin.debug:
+        msg: "All {{ project_dirs | length }} directories exist. Structure is valid!"
